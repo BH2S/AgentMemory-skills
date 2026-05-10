@@ -114,11 +114,100 @@ The memory system's architecture is itself a memory. Track:
 
 ## Known Weak Points (Monitor These)
 
-1. **Routing failure**: Most common failure mode — AI skips routing protocol and acts on stale memory. Mitigation: make routing a HARD step at the start of every response.
-2. **L1 bloat**: MEMORY.md grows beyond 30 lines → split to L2 files, keep L1 as pure routing.
-3. **No priority marking**: Hard constraints (must compile) mixed with soft preferences (header-only style). Future: `[硬]`/`[软]` tags.
-4. **No expiration**: Version-dependent lessons don't auto-stale. Future: timestamps + review triggers.
-5. **Cross-domain recipes undefined**: "new feature implementation" should trigger specific multi-file loads. Future: scene templates.
+1. **Routing failure**: AI skips routing protocol → acts on stale memory. Mitigation: HARD step at response start.
+2. **L1 bloat**: MEMORY.md beyond 30 lines. Hard cap enforced.
+3. **Stale data**: Old lessons survive too long. Timestamp + 30-day review trigger.
+4. **Cross-domain gaps**: Scene templates for multi-domain tasks not yet defined.
+
+## Trust Hierarchy (from YesMem)
+
+Tag every memory entry with its trust level:
+
+| Tag | Meaning | Behavior |
+|-----|---------|----------|
+| `[硬]` | Hard constraint | Never auto-override; user must confirm changes |
+| `[软]` | Preference | Can be updated based on observed behavior |
+| `[建议]` | Claude suggested | Lower confidence; flag for user review |
+| `[推断]` | Pattern detected | Lowest confidence; needs user confirmation |
+
+Example:
+```markdown
+- [硬] 编译必须用 MSBuild, 不能用 gcc
+- [软] header-only 优先, 单文件直到确实需要拆分
+- [建议] 考虑将 error handling 统一到 errors.h
+```
+
+## Memory Freshness (from cortexgraph)
+
+Every fact gets a date. Every 30 days, auto-flag for review:
+
+```markdown
+- [硬] (2026-05-09) v145 工具集, v180 未安装
+  → 30天后: [需验证] v180 是否已安装?
+```
+
+**Decay rules**:
+- Frequently referenced → stays fresh (strengthened by use)
+- Never referenced in 30 days → downgrade to `[需验证]`
+- `[需验证]` + 30 more days → candidate for deletion
+
+## Session Boundary Protocol (from memsearch/claude-mem)
+
+### SessionStart (automatic, first thing)
+```
+1. Load MEMORY.md (L1 — always)
+2. Scan user message for trigger words → load matching L2 files
+3. Check timestamp on all loaded files → flag any >30 days stale
+4. Inject: "本次加载: [file1, file2]. [X]个文件超过30天待验证."
+```
+
+### Stop/SessionEnd (before exit)
+```
+1. Write 3-line session summary to session-log.md
+2. For each new lesson: ask "Is this worth remembering in 2 weeks?"
+   - Yes → write to appropriate L2/L3 file with date + trust tag
+   - No → discard
+3. Check all edited memory files: >50 lines or ≥2 topics? → split now
+```
+
+## Token Budget (from memory-token)
+
+Hard caps prevent context bloat:
+- **L1 (MEMORY.md)**: ≤30 lines. If growth → move sections to L2.
+- **L2 files**: ≤80 lines. If growth → split to L3.
+- **L3 files**: no limit, but only loaded on explicit trigger.
+
+When L1 approaches limit, move the longest section to a new L2 file, leave a 1-line pointer in L1.
+
+## Memory Type Tags (from @rlabs-inc)
+
+Prefix entries with type for faster scanning:
+```
+[决策] — Architecture decisions (why we chose X over Y)
+[坑]   — Pitfalls with solutions
+[偏好] — User preferences
+[约束] — Environment/tool constraints
+[发现] — API discoveries (works/doesn't work)
+[状态] — Project state changes
+```
+
+## Propose→Confirm Gate
+
+Before writing ANY memory, ask:
+1. "Will this matter in 2 weeks?" → No = don't write
+2. "Is this derivable from code/git?" → Yes = don't write
+3. "Did the user explicitly confirm this?" → No = tag `[建议]` or `[推断]`
+
+This gate prevents the #1 memory failure mode: noise drowning signal.
+
+## Scene Templates (Future)
+
+Pre-define load recipes for common task types:
+```
+scene: new-feature → load cpp-conventions + project-status + collaboration
+scene: bug-fix    → load lessons + cpp-conventions + project-status
+scene: api-probe  → load lessons-api + user-profile
+```
 
 ## Learning from Others' Memory Systems
 
